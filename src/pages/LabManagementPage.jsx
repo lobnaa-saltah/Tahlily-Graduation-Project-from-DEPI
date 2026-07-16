@@ -1,11 +1,101 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import WorkspaceLayout from "../components/WorkspaceLayout";
-import { egyptActivity, subscribedLabs } from "../data/localData";
+import { egyptGovernorates } from "../data/localData";
+import { supabase } from "../supabase";
 
 export default function LabManagementPage({ locale, onToggleLocale }) {
   const isArabic = locale === "ar";
-  const [labs, setLabs] = useState(subscribedLabs);
+  const [labs, setLabs] = useState([]);
   const [filter, setFilter] = useState("all");
+  const [showAddLab, setShowAddLab] = useState(false);
+  const [newLab, setNewLab] = useState({ name: "", governorate: "Cairo", ownerEmail: "", plan: "Basic Provider", monthlyFee: 79 });
+  const [addLabStatus, setAddLabStatus] = useState("");
+  const [addingLab, setAddingLab] = useState(false);
+
+  const loadLabs = () => {
+    supabase
+      .from("labs")
+      .select("id, name, owner_id, governorate, plan, monthly_fee, paid_until, payment_status, account_status")
+      .then(async ({ data }) => {
+        const rows = data ?? [];
+        const ownerIds = [...new Set(rows.map((row) => row.owner_id).filter(Boolean))];
+        const { data: owners } = ownerIds.length
+          ? await supabase.from("profiles").select("id, full_name").in("id", ownerIds)
+          : { data: [] };
+        const ownerNameById = Object.fromEntries((owners ?? []).map((owner) => [owner.id, owner.full_name]));
+
+        setLabs(
+          rows.map((row) => ({
+            id: row.id,
+            name: row.name,
+            owner: ownerNameById[row.owner_id] ?? "—",
+            governorate: row.governorate,
+            plan: row.plan,
+            monthlyFee: row.monthly_fee,
+            paidUntil: row.paid_until,
+            paymentStatus: row.payment_status,
+            accountStatus: row.account_status,
+          })),
+        );
+      });
+  };
+
+  useEffect(() => {
+    loadLabs();
+  }, []);
+
+  const handleAddLab = async (event) => {
+    event.preventDefault();
+    if (!newLab.name.trim()) return;
+    setAddingLab(true);
+    setAddLabStatus("");
+
+    let ownerId = null;
+    if (newLab.ownerEmail.trim()) {
+      const { data: owner } = await supabase
+        .from("profiles")
+        .select("id")
+        .eq("role", "labOwner")
+        .ilike("full_name", `%${newLab.ownerEmail.trim()}%`)
+        .limit(1)
+        .single();
+      if (!owner) {
+        setAddingLab(false);
+        setAddLabStatus(isArabic ? "لم يتم العثور على صاحب معمل بهذا الاسم" : "No matching lab owner found by that name.");
+        return;
+      }
+      ownerId = owner.id;
+    }
+
+    const { error } = await supabase.from("labs").insert({
+      name: newLab.name.trim(),
+      governorate: newLab.governorate,
+      owner_id: ownerId,
+      plan: newLab.plan,
+      monthly_fee: Number(newLab.monthlyFee) || 0,
+    });
+    setAddingLab(false);
+
+    if (error) {
+      setAddLabStatus(isArabic ? "فشل إنشاء المعمل" : "Failed to create lab.");
+      return;
+    }
+
+    setShowAddLab(false);
+    setNewLab({ name: "", governorate: "Cairo", ownerEmail: "", plan: "Basic Provider", monthlyFee: 79 });
+    loadLabs();
+  };
+
+  const egyptActivity = useMemo(() => {
+    const counts = {};
+    labs.forEach((lab) => {
+      counts[lab.governorate] = (counts[lab.governorate] ?? 0) + 1;
+    });
+    const max = Math.max(1, ...Object.values(counts));
+    return Object.entries(counts)
+      .map(([governorate, count]) => ({ governorate, traffic: Math.round((count / max) * 100) }))
+      .sort((a, b) => b.traffic - a.traffic);
+  }, [labs]);
 
   const visibleLabs = useMemo(() => {
     if (filter === "all") return labs;
@@ -19,17 +109,29 @@ export default function LabManagementPage({ locale, onToggleLocale }) {
     return { active, paid, revenue };
   }, [labs]);
 
-  const toggleLabStatus = (labId) => {
-    setLabs((current) => current.map((lab) => lab.id === labId ? { ...lab, accountStatus: lab.accountStatus === "active" ? "suspended" : "active" } : lab));
+  const toggleLabStatus = async (labId) => {
+    const lab = labs.find((item) => item.id === labId);
+    if (!lab) return;
+    const nextStatus = lab.accountStatus === "active" ? "suspended" : "active";
+    const { error } = await supabase.from("labs").update({ account_status: nextStatus }).eq("id", labId);
+    if (error) return;
+    setLabs((current) => current.map((item) => item.id === labId ? { ...item, accountStatus: nextStatus } : item));
   };
 
   return (
     <WorkspaceLayout locale={locale} onToggleLocale={onToggleLocale} role="admin" searchPlaceholder={isArabic ? "ابحث في المعامل المشتركة" : "Search subscribed labs"}>
       <section className="dashboard-heading mb-4">
-        <h1 className="display-6 fw-semibold text-ink mb-2">{isArabic ? "إدارة اشتراكات المعامل" : "Subscribed Labs Management"}</h1>
-        <p className="text-secondary mb-0 max-copy">
-          {isArabic ? "الأدمن هنا يراجع المعامل المشتركة والباقات المدفوعة ويفعّل أو يوقف حساب المعمل." : "Admins review subscribed labs, payment plans, and activate or suspend lab accounts."}
-        </p>
+        <div className="d-flex flex-wrap justify-content-between align-items-start gap-3">
+          <div>
+            <h1 className="display-6 fw-semibold text-ink mb-2">{isArabic ? "إدارة اشتراكات المعامل" : "Subscribed Labs Management"}</h1>
+            <p className="text-secondary mb-0 max-copy">
+              {isArabic ? "الأدمن هنا يراجع المعامل المشتركة والباقات المدفوعة ويفعّل أو يوقف حساب المعمل." : "Admins review subscribed labs, payment plans, and activate or suspend lab accounts."}
+            </p>
+          </div>
+          <button className="btn btn-teal rounded-pill px-4" type="button" onClick={() => setShowAddLab(true)}>
+            <i className="bi bi-plus-lg me-2" />{isArabic ? "إضافة معمل" : "Add Lab"}
+          </button>
+        </div>
       </section>
 
       <div className="lab-management-grid mb-4">
@@ -112,6 +214,79 @@ export default function LabManagementPage({ locale, onToggleLocale }) {
           </section>
         </div>
       </div>
+
+      {showAddLab && (
+        <div className="modal d-block" tabIndex={-1} style={{ background: "rgba(0,0,0,0.5)" }} onClick={() => setShowAddLab(false)}>
+          <div className="modal-dialog modal-dialog-centered" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-content p-3">
+              <form onSubmit={handleAddLab}>
+                <h5 className="mb-3">{isArabic ? "إضافة معمل جديد" : "Add new lab"}</h5>
+
+                <label className="form-label small fw-semibold text-secondary">{isArabic ? "اسم المعمل" : "Lab Name"}</label>
+                <input
+                  className="form-control auth-control mb-3"
+                  value={newLab.name}
+                  onChange={(event) => setNewLab((current) => ({ ...current, name: event.target.value }))}
+                  required
+                  autoFocus
+                />
+
+                <label className="form-label small fw-semibold text-secondary">{isArabic ? "المحافظة" : "Governorate"}</label>
+                <select
+                  className="form-select auth-control mb-3"
+                  value={newLab.governorate}
+                  onChange={(event) => setNewLab((current) => ({ ...current, governorate: event.target.value }))}
+                >
+                  {egyptGovernorates.map((item) => <option key={item} value={item}>{item}</option>)}
+                </select>
+
+                <label className="form-label small fw-semibold text-secondary">{isArabic ? "اسم صاحب المعمل (اختياري)" : "Lab owner full name (optional)"}</label>
+                <input
+                  className="form-control auth-control mb-3"
+                  value={newLab.ownerEmail}
+                  onChange={(event) => setNewLab((current) => ({ ...current, ownerEmail: event.target.value }))}
+                  placeholder={isArabic ? "يجب أن يكون قد سجل بالفعل كصاحب معمل" : "Must already be signed up as a lab owner"}
+                />
+
+                <div className="row g-2 mb-3">
+                  <div className="col-6">
+                    <label className="form-label small fw-semibold text-secondary">{isArabic ? "الباقة" : "Plan"}</label>
+                    <select
+                      className="form-select auth-control"
+                      value={newLab.plan}
+                      onChange={(event) => setNewLab((current) => ({ ...current, plan: event.target.value }))}
+                    >
+                      <option>Basic Provider</option>
+                      <option>Pro Lab</option>
+                      <option>Enterprise</option>
+                    </select>
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label small fw-semibold text-secondary">{isArabic ? "الرسوم الشهرية" : "Monthly Fee"}</label>
+                    <input
+                      className="form-control auth-control"
+                      type="number"
+                      value={newLab.monthlyFee}
+                      onChange={(event) => setNewLab((current) => ({ ...current, monthlyFee: event.target.value }))}
+                    />
+                  </div>
+                </div>
+
+                {addLabStatus && <p className="small text-danger mb-3">{addLabStatus}</p>}
+
+                <div className="d-flex justify-content-end gap-2">
+                  <button type="button" className="btn btn-light rounded-pill px-3" onClick={() => setShowAddLab(false)}>
+                    {isArabic ? "إلغاء" : "Cancel"}
+                  </button>
+                  <button type="submit" className="btn btn-aqua rounded-pill px-3" disabled={addingLab}>
+                    {addingLab ? (isArabic ? "جارٍ الإضافة..." : "Adding...") : (isArabic ? "إضافة" : "Add Lab")}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
     </WorkspaceLayout>
   );
 }

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, useRef, useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 export type Locale = "en" | "ar";
@@ -18,6 +18,22 @@ export default function SiteChrome({
 }: SiteChromeProps) {
   const isArabic = locale === "ar";
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setDropdownOpen(false);
+      }
+    }
+    
+    if (dropdownOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [dropdownOpen]);
 
   return (
     <div className="site-shell d-flex min-vh-100 flex-column">
@@ -39,149 +55,138 @@ export default function SiteChrome({
               {isArabic ? "تحليلي" : "Tahlili"}
             </Link>
 
-            {variant === "landing" ? (
-              <>
-                {/* Nav links — hidden on mobile */}
-                <nav className="d-none d-md-flex align-items-center gap-4" style={{ flex: 1, justifyContent: "center" }}>
-                  {[
-                    { href: "#journey", en: "How it works", ar: "كيف يعمل" },
-                    { href: "#solutions", en: "Features", ar: "المميزات" },
-                    { href: "#pricing", en: "Pricing", ar: "الأسعار" },
-                    { href: "#about", en: "About", ar: "عن المنصة" },
-                  ].map((link) => (
-                    <a key={link.href} className="nav-link-minimal" href={link.href}>
-                      {isArabic ? link.ar : link.en}
-                    </a>
-                  ))}
-                </nav>
-
-                {/* Right actions */}
-                <div className="d-flex align-items-center gap-3">
-                  {/* Login Button — Blue with white text */}
-                  <Link
-                    className="btn btn-teal rounded-pill d-inline-flex align-items-center gap-1"
-                    style={{ fontSize: "0.88rem", fontWeight: 600, padding: "0.42rem 1.25rem" }}
-                    to="/login"
-                  >
-                    {isArabic ? "دخول" : "Login"}
-                  </Link>
-
-                  {/* Profile Dropdown */}
-                  <div className="position-relative">
-                    <button
-                      className="btn p-0 d-flex align-items-center justify-content-center rounded-circle"
-                      style={{
-                        width: "38px",
-                        height: "38px",
-                        border: "1.5px solid var(--border)",
-                        background: "var(--surface)",
-                        color: "var(--ink-muted)",
-                        transition: "all 0.2s ease",
-                      }}
-                      onClick={() => setDropdownOpen(!dropdownOpen)}
-                      type="button"
-                      aria-label="Profile Menu"
-                    >
-                      <i className="bi bi-person-circle" style={{ fontSize: "1.35rem", color: "var(--ink-muted)" }} />
-                    </button>
-
-                    {dropdownOpen && (
-                      <>
-                        {/* Click-outside overlay */}
-                        <div
-                          style={{
-                            position: "fixed",
-                            top: 0,
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
-                            zIndex: 998,
-                          }}
-                          onClick={() => setDropdownOpen(false)}
-                        />
-                        <div
-                          className="dropdown-menu show shadow-lg p-2 border-0 rounded-3"
-                          style={{
-                            position: "absolute",
-                            top: "100%",
-                            right: 0,
-                            marginTop: "0.6rem",
-                            minWidth: "180px",
-                            zIndex: 999,
-                            background: "var(--surface)",
-                            border: "1px solid var(--border)",
-                          }}
-                        >
-                          <div
-                            className="px-3 py-2 text-muted-navy small fw-semibold"
-                            style={{
-                              borderBottom: "1px solid var(--border)",
-                              marginBottom: "0.4rem",
-                              textAlign: isArabic ? "right" : "left",
-                            }}
-                          >
-                            {isArabic ? "خيارات المنصة" : "Platform Options"}
-                          </div>
-
-                          {/* Settings Button */}
-                          <Link
-                            className="dropdown-item d-flex align-items-center gap-2 rounded-2 py-2 px-3"
-                            style={{
-                              fontSize: "0.88rem",
-                              color: "var(--ink)",
-                              textAlign: isArabic ? "right" : "left",
-                              flexDirection: isArabic ? "row-reverse" : "row",
-                            }}
-                            to="/settings"
-                            onClick={() => setDropdownOpen(false)}
-                          >
-                            <i className="bi bi-gear" style={{ fontSize: "1rem" }} />
-                            <span>{isArabic ? "الإعدادات" : "Settings"}</span>
-                          </Link>
-
-                          {/* Language Toggle Button */}
-                          <button
-                            className="dropdown-item d-flex align-items-center gap-2 rounded-2 py-2 px-3"
-                            style={{
-                              fontSize: "0.88rem",
-                              color: "var(--ink)",
-                              background: "none",
-                              border: "none",
-                              width: "100%",
-                              textAlign: isArabic ? "right" : "left",
-                              flexDirection: isArabic ? "row-reverse" : "row",
-                            }}
-                            onClick={() => {
-                              setDropdownOpen(false);
-                              onToggleLocale();
-                            }}
-                            type="button"
-                          >
-                            <i className="bi bi-globe2" style={{ fontSize: "1rem" }} />
-                            <span>{isArabic ? "English (EN)" : "العربية (ع)"}</span>
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="d-flex align-items-center gap-2 ms-auto">
-                <button
-                  className="btn btn-outline-soft rounded-pill px-3 d-inline-flex align-items-center gap-1"
-                  style={{ fontSize: "0.83rem", fontWeight: 600, padding: "0.42rem 0.85rem" }}
-                  type="button"
-                  onClick={onToggleLocale}
-                >
-                  <i className="bi bi-globe2" />
-                  <span>{isArabic ? "EN" : "ع"}</span>
-                </button>
-                <a className="btn btn-outline-soft rounded-pill" style={{ fontSize: "0.88rem", padding: "0.42rem 1rem" }} href="mailto:support@tahlili.app">
-                  {isArabic ? "الدعم" : "Support"}
-                </a>
-              </div>
+            {variant === "landing" && (
+              <nav className="d-none d-md-flex align-items-center gap-4" style={{ flex: 1, justifyContent: "center" }}>
+                {[
+                  { href: "#journey", en: "How it works", ar: "كيف يعمل" },
+                  { href: "#solutions", en: "Features", ar: "المميزات" },
+                  { href: "#pricing", en: "Pricing", ar: "الأسعار" },
+                  { href: "#about", en: "About", ar: "عن المنصة" },
+                ].map((link) => (
+                  <a key={link.href} className="nav-link-minimal" href={link.href}>
+                    {isArabic ? link.ar : link.en}
+                  </a>
+                ))}
+              </nav>
             )}
+
+            {/* Right actions (Shared across landing and auth) */}
+            <div className={`d-flex align-items-center gap-3 ${variant === "auth" ? "ms-auto" : ""}`}>
+              
+              {/* Login Button — Only on Landing */}
+              {variant === "landing" && (
+                <Link
+                  className="btn btn-teal rounded-pill d-inline-flex align-items-center gap-1"
+                  style={{ fontSize: "0.88rem", fontWeight: 600, padding: "0.42rem 1.25rem" }}
+                  to="/login"
+                >
+                  {isArabic ? "دخول" : "Login"}
+                </Link>
+              )}
+
+              {/* Profile Dropdown */}
+              <div className="position-relative" ref={dropdownRef}>
+                <button
+                  className="btn p-0 d-flex align-items-center justify-content-center rounded-circle"
+                  style={{
+                    width: "38px",
+                    height: "38px",
+                    border: "1.5px solid var(--border)",
+                    background: "var(--surface)",
+                    color: "var(--ink-muted)",
+                    transition: "all 0.2s ease",
+                  }}
+                  onClick={() => setDropdownOpen(!dropdownOpen)}
+                  type="button"
+                  aria-label="Profile Menu"
+                >
+                  <i className="bi bi-person-circle" style={{ fontSize: "1.35rem", color: "var(--ink-muted)" }} />
+                </button>
+
+                {dropdownOpen && (
+                  <>
+                    <div
+                      className="dropdown-menu show shadow-lg p-2 border-0 rounded-3"
+                      style={{
+                        position: "absolute",
+                        top: "100%",
+                        right: 0,
+                        marginTop: "0.6rem",
+                        minWidth: "180px",
+                        zIndex: 999,
+                        background: "var(--surface)",
+                        border: "1px solid var(--border)",
+                      }}
+                    >
+                      <div
+                        className="px-3 py-2 text-muted-navy small fw-semibold"
+                        style={{
+                          borderBottom: "1px solid var(--border)",
+                          marginBottom: "0.4rem",
+                          textAlign: isArabic ? "right" : "left",
+                        }}
+                      >
+                        {isArabic ? "خيارات المنصة" : "Platform Options"}
+                      </div>
+
+                      {/* Settings Button */}
+                      <Link
+                        className="dropdown-item d-flex align-items-center gap-2 rounded-2 py-2 px-3"
+                        style={{
+                          fontSize: "0.88rem",
+                          color: "var(--ink)",
+                          textAlign: isArabic ? "right" : "left",
+                          flexDirection: isArabic ? "row-reverse" : "row",
+                        }}
+                        to="/settings"
+                        onClick={() => setDropdownOpen(false)}
+                      >
+                        <i className="bi bi-gear" style={{ fontSize: "1rem" }} />
+                        <span>{isArabic ? "الإعدادات" : "Settings"}</span>
+                      </Link>
+
+                      {/* Language Toggle Button */}
+                      <button
+                        className="dropdown-item d-flex align-items-center gap-2 rounded-2 py-2 px-3"
+                        style={{
+                          fontSize: "0.88rem",
+                          color: "var(--ink)",
+                          background: "none",
+                          border: "none",
+                          width: "100%",
+                          textAlign: isArabic ? "right" : "left",
+                          flexDirection: isArabic ? "row-reverse" : "row",
+                        }}
+                        onClick={() => {
+                          setDropdownOpen(false);
+                          onToggleLocale();
+                        }}
+                        type="button"
+                      >
+                        <i className="bi bi-globe2" style={{ fontSize: "1rem" }} />
+                        <span>{isArabic ? "English (EN)" : "العربية (ع)"}</span>
+                      </button>
+
+                      {/* Technical Support Button */}
+                      <a
+                        className="dropdown-item d-flex align-items-center gap-2 rounded-2 py-2 px-3"
+                        style={{
+                          fontSize: "0.88rem",
+                          color: "var(--ink)",
+                          textAlign: isArabic ? "right" : "left",
+                          flexDirection: isArabic ? "row-reverse" : "row",
+                        }}
+                        href="mailto:support@tahlili.app"
+                        onClick={() => setDropdownOpen(false)}
+                      >
+                        <i className="bi bi-headset" style={{ fontSize: "1rem" }} />
+                        <span>{isArabic ? "الدعم الفني" : "Support"}</span>
+                      </a>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </header>
@@ -194,7 +199,7 @@ export default function SiteChrome({
           <div className="row g-4 align-items-start justify-content-between">
 
             {/* Tahlili – Left */}
-            <div className="col-12 col-lg-4">
+            <div className="col-12 col-lg-4 d-flex flex-column align-items-center align-items-lg-start text-center text-lg-start mb-4 mb-lg-0">
               <div className="d-flex align-items-center gap-2 mb-3">
                 <span style={{
                   display: "inline-flex", alignItems: "center", justifyContent: "center",
@@ -211,7 +216,7 @@ export default function SiteChrome({
                   ? "منصة تشخيصية حديثة تجمع الأمان والوضوح وسهولة الوصول إلى السجل الصحي في تجربة موثوقة."
                   : "A modern diagnostic platform that blends security, clarity, and effortless access to your lifelong health record."}
               </p>
-              <div className="d-flex gap-2">
+              <div className="d-flex gap-2 justify-content-center justify-content-lg-start">
                 {["bi-twitter-x", "bi-linkedin", "bi-facebook"].map((icon) => (
                   <button key={icon} type="button" className="footer-social-btn">
                     <i className={`bi ${icon}`} />
@@ -221,9 +226,9 @@ export default function SiteChrome({
             </div>
 
             {/* Platform – Center */}
-            <div className="col-6 col-lg-2 mx-lg-auto">
+            <div className="col-6 col-lg-2 mx-lg-auto text-center text-lg-start mb-2 mb-lg-0">
               <p className="footer-heading mb-3">{isArabic ? "المنصة" : "Platform"}</p>
-              <div className="footer-links d-grid gap-2">
+              <div className="footer-links d-flex flex-column gap-2 align-items-center align-items-lg-start">
                 <a href="#solutions">{isArabic ? "المميزات" : "Features"}</a>
                 <a href="#pricing">{isArabic ? "الأسعار" : "Pricing"}</a>
                 <Link to="/dashboard">{isArabic ? "لوحة التحكم" : "Dashboard"}</Link>
@@ -231,9 +236,9 @@ export default function SiteChrome({
             </div>
 
             {/* Legal – Right */}
-            <div className="col-6 col-lg-2">
+            <div className="col-6 col-lg-2 text-center text-lg-start mb-2 mb-lg-0">
               <p className="footer-heading mb-3">{isArabic ? "القانوني" : "Legal"}</p>
-              <div className="footer-links d-grid gap-2">
+              <div className="footer-links d-flex flex-column gap-2 align-items-center align-items-lg-start">
                 <a href="mailto:support@tahlili.app">{isArabic ? "الخصوصية" : "Privacy Policy"}</a>
                 <a href="mailto:support@tahlili.app">{isArabic ? "الشروط" : "Terms of Service"}</a>
                 <a href="mailto:support@tahlili.app">{isArabic ? "تواصل معنا" : "Contact Us"}</a>
